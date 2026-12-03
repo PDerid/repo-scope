@@ -14,7 +14,9 @@
   <a href="#development">Development</a>
 </p>
 
-[![Changes view in Chamber Dark showing a before-and-after JavaScript diff beside the commit form](docs/screenshots/changes.png)](docs/screenshots/changes.png)
+[![Changes view in Chamber Dark showing a before-and-after JavaScript diff beside the commit form](docs/screenshots/changes.png)](docs/screenshots/changes.png?raw=true)
+
+*Click any screenshot to open the full-resolution image.*
 
 ## Quick start
 
@@ -46,13 +48,13 @@ Open **Changes** to inspect what’s different in your working tree. Switch betw
 
 **History** shows the last 100 commits on the current branch. Select a commit to read its message, see which files it touched, and inspect each diff. A dot marks commits that aren’t on any known remote branch; fetch to update that information.
 
-[![History in Midnight Blue showing the commit list, commit details, and a selected file’s diff](docs/screenshots/history.png)](docs/screenshots/history.png)
+[![History in Midnight Blue showing the commit list, commit details, and a selected file’s diff](docs/screenshots/history.png)](docs/screenshots/history.png?raw=true)
 
 ### 03 · Search, edit, and preview files
 
 **File tree** includes untracked and ignored files. Search for text across the project, open a result, and press **Cmd+S** or **Ctrl+S** to save an edit without staging or committing it. Preview images, see highlighted SVG source next to the rendered image, or play and seek through supported audio. Media previews also work in **Changes** and **History**.
 
-[![File tree in Paper Light showing the source and rendered preview of a mountain illustration](docs/screenshots/file-tree.png)](docs/screenshots/file-tree.png)
+[![File tree in Paper Light showing the source and rendered preview of a mountain illustration](docs/screenshots/file-tree.png)](docs/screenshots/file-tree.png?raw=true)
 
 <details>
 <summary>File limits and supported formats</summary>

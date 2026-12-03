@@ -247,7 +247,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .workspace { --resize-default: min(310px, 36%); --resize-min: 168px; --resize-limit: 55%; --resize-reserve: 240px; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--left-width, 310px) 0 minmax(0, 1fr); }
 .sidebar { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); container-type: inline-size; }
 .pane-heading { height: var(--pane-heading-height); flex-shrink: 0; border-bottom: 1px solid var(--border); }
-.tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tabs { display: grid; grid-template-columns: minmax(max-content, 1fr) repeat(2, minmax(0, 1fr)); }
 .tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; background: transparent; border: 0; border-bottom: 2px solid transparent; min-width: 0; padding: 0 4px; font-weight: 620; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .tabs button:hover, .file-pick:hover, .log-row:hover { background: var(--hover); }
 .tabs button[aria-pressed=true] { color: var(--text); border-color: var(--accent); }
