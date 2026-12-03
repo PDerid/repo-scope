@@ -253,6 +253,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .tabs button[aria-pressed=true] { color: var(--text); border-color: var(--accent); }
 .tabs svg { width: 15px; height: 15px; }
 .files-heading { display: flex; align-items: center; grid-column: 1 / -1; margin: 0; padding: 0 13px; font-size: 13px; font-weight: 620; }
+@container (min-width: 299px) { #changes-tab { padding-inline: 13px 8px; } }
 @container (max-width: 298px) { .tabs svg { display: none; } }
 @container (max-width: 246px) { .tabs .count { display: none; } }
 @container (max-width: 206px) { .tabs button { font-size: 12px; padding-inline: 2px; } }
