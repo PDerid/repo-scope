@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <symbol id="git" viewBox="0 0 24 24"><path d="m10.5 2.7-7.8 7.8a2 2 0 0 0 0 3l7.8 7.8a2 2 0 0 0 3 0l7.8-7.8a2 2 0 0 0 0-3l-7.8-7.8a2 2 0 0 0-3 0Z M8.7 5 15 11.3M10.5 7v9"/><circle cx="10.5" cy="7.4" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="10.5" cy="16.3" r="1"/></symbol>
+  <symbol id="repo" viewBox="0 0 24 24"><path d="M5 18V5a2 2 0 0 1 2-2h12v14H7a2 2 0 0 0 0 4h12M9 7h6M9 10h4"/></symbol>
+  <symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 7v10M6 14c0-4 12-1 12-6"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="sync" viewBox="0 0 24 24"><path d="M4 16a8 8 0 0 0 14 2l2-3m0 5v-5h-5M20 8A8 8 0 0 0 6 6L4 9m0-5v5h5"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 7m2-13v6h-6"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M13 4h7v7m0-7-8 8M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8Zm0 0v5h5M9 13h6m-6 4h6"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 1 2 5m-2-9v4h4m4-5v5l3 2"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="commit" viewBox="0 0 24 24"><path d="M2 12h6m8 0h6"/><circle cx="12" cy="12" r="4"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11Z"/></symbol>
+  <use href="#git" x="1" y="1" width="22" height="22" fill="none" stroke="#a6a0ff" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

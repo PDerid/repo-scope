@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="/icons.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+  <title>RepoScope</title>
+</head>
+<body>
+  <header class="top">
+    <div class="brandbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><svg><use href="/icons.svg#git"/></svg></span>RepoScope</div>
+      <div class="brand-actions">
+        <div class="local-label"><span></span> Local workspace</div>
+        <label class="theme-control"><span>Theme</span><select id="theme" aria-label="Color theme">
+          <option value="chamber">Chamber Dark</option>
+          <option value="midnight">Midnight Blue</option>
+          <option value="ember">Ember</option>
+          <option value="graphite">Graphite</option>
+          <option value="paper">Paper Light</option>
+          <option value="purple">Classic Purple</option>
+        </select></label>
+      </div>
+    </div>
+    <div class="toolbar" aria-label="Repository toolbar">
+      <div class="menu-wrap">
+        <button class="tool" id="repo-picker" type="button" aria-expanded="false" aria-controls="repo-menu">
+          <svg aria-hidden="true"><use href="/icons.svg#repo"/></svg><span><small>Current repository</small><strong id="repo-name">Select a repository</strong></span><svg class="chevron" aria-hidden="true"><use href="/icons.svg#chevron"/></svg>
+        </button>
+        <section class="popover" id="repo-menu" aria-label="Repositories" hidden></section>
+      </div>
+      <div class="menu-wrap">
+        <button class="tool" id="branch-picker" type="button" aria-expanded="false" aria-controls="branch-menu" disabled>
+          <svg aria-hidden="true"><use href="/icons.svg#branch"/></svg><span><small>Current branch</small><strong id="branch-name">—</strong></span><svg class="chevron" aria-hidden="true"><use href="/icons.svg#chevron"/></svg>
+        </button>
+        <section class="popover" id="branch-menu" aria-label="Branches" hidden></section>
+      </div>
+      <div class="menu-wrap sync-wrap">
+        <div class="split-tool">
+          <button class="tool" id="sync" type="button" disabled><svg aria-hidden="true"><use href="/icons.svg#sync"/></svg><span><small id="sync-sub">Remote</small><strong id="sync-label">Fetch</strong></span></button>
+          <button class="icon-button" id="sync-picker" type="button" aria-label="Remote actions" aria-expanded="false" aria-controls="sync-menu" disabled><svg aria-hidden="true"><use href="/icons.svg#chevron"/></svg></button>
+        </div>
+        <section class="popover" id="sync-menu" aria-label="Remote actions" hidden></section>
+      </div>
+      <div class="toolbar-end">
+        <a class="button github" id="github" target="_blank" rel="noopener noreferrer" hidden><svg aria-hidden="true"><use href="/icons.svg#external"/></svg><span>GitHub</span></a>
+        <button class="button" type="button" id="refresh" title="Refresh repository list and changes" aria-label="Refresh workspace"><svg aria-hidden="true"><use href="/icons.svg#refresh"/></svg></button>
+        <button class="button add-button" type="button" id="add"><svg aria-hidden="true"><use href="/icons.svg#plus"/></svg><span>Add repository</span></button>
+      </div>
+    </div>
+  </header>
+
+  <div id="notice" class="notice" role="status" hidden><span id="notice-text"></span><button class="icon-button" type="button" id="dismiss" aria-label="Dismiss message"><svg aria-hidden="true"><use href="/icons.svg#close"/></svg></button></div>
+
+  <main class="workspace">
+    <aside class="sidebar" aria-label="Repository activity">
+      <div class="tabs pane-heading" role="group" aria-label="Repository view">
+        <button id="changes-tab" type="button" aria-pressed="true"><svg aria-hidden="true"><use href="/icons.svg#file"/></svg>Changes <span class="count" id="change-count">0</span></button>
+        <button id="history-tab" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="/icons.svg#history"/></svg>History</button>
+        <button id="files-tab" type="button" aria-pressed="false" disabled><svg aria-hidden="true"><use href="/icons.svg#folder"/></svg>File tree</button>
+        <h2 class="files-heading" id="files-heading" hidden>Files</h2>
+      </div>
+      <div id="list-head" class="list-head"></div>
+      <div class="activity scroll" id="activity"></div>
+      <div class="plain-footer" id="plain-footer" hidden></div>
+      <form class="commit-form" id="commit-form" hidden>
+        <label class="sr-only" for="summary">Commit summary</label><input id="summary" placeholder="Summary (required)" maxlength="200" required>
+        <label class="sr-only" for="description">Commit description</label><textarea id="description" placeholder="Description" maxlength="8000" rows="3"></textarea>
+        <button class="button primary" type="submit" id="commit-button">Commit</button>
+        <small id="commit-help"></small>
+      </form>
+    </aside>
+    <section class="preview" id="preview" aria-label="Diff and commit details"></section>
+  </main>
+
+  <footer class="statusbar"><span id="project-root"></span><span id="repo-status"></span></footer>
+
+  <dialog id="modal" aria-labelledby="modal-title">
+    <form id="modal-form">
+      <div class="modal-head"><h2 id="modal-title"></h2><button class="icon-button" type="button" id="modal-close" aria-label="Close dialog"><svg aria-hidden="true"><use href="/icons.svg#close"/></svg></button></div>
+      <div id="modal-content" class="modal-content"></div>
+      <p class="modal-error" id="modal-error" role="alert" hidden></p>
+      <div class="modal-actions"><button class="button" type="button" id="modal-cancel">Cancel</button><button class="button primary" type="submit" id="modal-submit"></button></div>
+    </form>
+  </dialog>
+</body>
+</html>
