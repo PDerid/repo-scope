@@ -466,11 +466,16 @@ test('does not save binary, oversized, linked, or out-of-project files', async (
   assert.equal(await readFile(join(dir, 'text.txt'), 'utf8'), 'edited');
 });
 
-test('starts on loopback with the working directory as the default project root', async (t) => {
-  const { root } = await fixture(t);
-  const origin = await startServer(t, null, { cwd: root });
+test('starts on loopback with the home directory as the default local project root', async (t) => {
+  const { root, tmp } = await fixture(t);
+  const wanted = join(tmp, 'wanted');
+  await mkdir(wanted);
+  git(wanted, 'init', '--initial-branch=main');
+  const origin = await startServer(t, null, { cwd: root, home: tmp });
   assert.equal(new URL(origin).hostname, '127.0.0.1');
-  assert.equal((await (await fetch(`${origin}/api/repos`)).json()).root, await realpath(root));
+  const data = await (await fetch(`${origin}/api/repos`)).json();
+  assert.equal(data.root, await realpath(tmp));
+  assert.deepEqual(data.repos, [{ id: 'wanted', name: 'wanted' }]);
 });
 
 test('local folder picker starts at home and can add folders outside the projects directory', async (t) => {
@@ -500,9 +505,11 @@ test('local folder picker starts at home and can add folders outside the project
 
 test('--host accepts the machine’s network addresses without accepting arbitrary hostnames', async (t) => {
   const { root, tmp } = await fixture(t);
-  const origin = await startServer(t, root, { args: ['--host'], home: tmp });
+  const origin = await startServer(t, null, { args: ['--host'], home: tmp });
   assert.equal((await fetch(origin)).status, 200);
-  assert.deepEqual(await (await fetch(`${origin}/api/folders`)).json(), { root: await realpath(root), folders: [] });
+  const folders = await (await fetch(`${origin}/api/folders`)).json();
+  assert.equal(folders.root, await realpath(tmp));
+  assert.deepEqual(folders.folders, [{ name: 'projects', path: 'projects', repository: false }]);
   assert.equal((await fetch(`${origin}/api/folders?${params({ path: tmp })}`)).status, 400);
   assert.equal((await fetch(`${origin}/api/repo?${params({ repo: tmp })}`)).status, 400);
   const address = Object.values(networkInterfaces()).flat().find((entry) => entry.family === 'IPv4' && !entry.internal)?.address;

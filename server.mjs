@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { networkInterfaces } from 'node:os';
+import { homedir, networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
@@ -13,7 +13,7 @@ const networkHosts = values.host ? [...new Set(Object.values(networkInterfaces()
 const allowedHosts = new Set([loopback, 'localhost', ...networkHosts]);
 const port = Number(process.env.PORT ?? 5175);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT must be a valid TCP port.');
-const directory = resolve(values['projects-dir'] ?? process.env.REPOSCOPE_PROJECTS_DIR ?? process.cwd());
+const directory = resolve(values['projects-dir'] ?? process.env.REPOSCOPE_PROJECTS_DIR ?? homedir());
 if (!(await stat(directory).catch(() => null))?.isDirectory()) {
   console.error(`Projects directory is unavailable: ${directory}. Use --projects-dir to choose an existing directory.`);
   process.exit(1);

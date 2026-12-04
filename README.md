@@ -25,14 +25,14 @@
 ```sh
 git clone https://github.com/PDerid/repo-scope.git
 cd repo-scope
-npm start -- --projects-dir "/path/to/repositories"
+npm start
 ```
 
-Open **[http://127.0.0.1:5175](http://127.0.0.1:5175)**. Repositories directly inside the projects directory show up automatically. Use **Add repository** to open an existing folder, clone from GitHub, or create a local repository.
+Open **[http://127.0.0.1:5175](http://127.0.0.1:5175)**. In local mode, RepoScope starts from your home directory; repositories directly inside it show up automatically. Use **Add repository** to open a folder anywhere on the machine, clone from GitHub, or create a local repository.
 
 | Setting | What it does |
 | --- | --- |
-| `--projects-dir` | Sets the directory for automatic discovery, cloning, and repository creation. If omitted, RepoScope uses `REPOSCOPE_PROJECTS_DIR` or the current working directory. |
+| `--projects-dir` | Sets the directory for automatic discovery, cloning, and repository creation. If omitted, RepoScope uses `REPOSCOPE_PROJECTS_DIR` or your home directory. |
 | `PORT` | Changes the HTTP port from the default `5175`. |
 | `--host` | Enables access from other devices. Read [Remote access](#remote-access) before using it. |
 
@@ -81,7 +81,7 @@ ssh -N -L 127.0.0.1:5175:127.0.0.1:5175 user@example.com
 
 Leave the tunnel open and visit **[http://127.0.0.1:5175](http://127.0.0.1:5175)**.
 
-For a trusted LAN, `npm start -- --host --projects-dir "/path/to/repositories"` listens on all IPv4 interfaces and confines the folder picker to the projects directory. Anyone who can reach the port can access the workspace. Restrict access with a firewall; **never expose RepoScope to the public internet or through a public proxy, and don’t run it as root**.
+For a trusted LAN, `npm start -- --host --projects-dir "$HOME"` listens on all IPv4 interfaces and confines the folder picker to the selected directory. Without `--projects-dir`, this exposes your home directory to anyone who can reach the port. RepoScope has no login: restrict access with a firewall, use a narrower directory when possible, and **never expose it to the public internet or through a public proxy, and don’t run it as root**.
 
 RepoScope uses the Git identity, SSH keys, and credential helpers of its server account. Configure identity and private-repository access first; the GUI doesn’t prompt for credentials. App-run Git commands disable hooks. Only open repositories and use Git configurations and remotes you trust.
 
