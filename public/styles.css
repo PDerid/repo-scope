@@ -236,9 +236,11 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 .change-menu .danger, .change-menu .danger svg { color: var(--red); }
 .menu-footer { border-top: 1px solid var(--border); padding-top: 5px; margin-top: 5px; }
 .menu-hint { margin: 7px; font-size: 12px; color: var(--muted); }
-.notice { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 15px; border-bottom: 1px solid var(--notice-border); background: var(--notice-bg); color: var(--notice-text); }
-.notice span { overflow: auto; max-height: 80px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.notice { position: fixed; z-index: 5; top: 10px; left: 50%; display: flex; justify-content: space-between; align-items: center; gap: 8px; width: max-content; min-width: min(220px, calc(100vw - 24px)); max-width: min(440px, calc(100vw - 24px)); padding: 6px 10px 6px 15px; border: 1px solid var(--notice-border); border-radius: 9px; background: var(--notice-bg); color: var(--notice-text); box-shadow: 0 8px 24px #0005; opacity: 0; transform: translate(-50%, calc(-100% - 18px)); pointer-events: none; transition: opacity 180ms ease, transform 220ms cubic-bezier(.2,.8,.2,1); }
+.notice.visible { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.notice span { flex: 1; min-width: 0; overflow: auto; max-height: 80px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .notice.error { background: var(--error-bg); border-color: var(--error-border); color: var(--red); }
+@media (prefers-reduced-motion: reduce) { .notice { transition: none; } }
 .resizable { --resize-size: var(--resize-default); --left-width: clamp(var(--resize-min), var(--resize-size), max(var(--resize-min), min(var(--resize-limit), calc(100% - var(--resize-reserve))))); }
 .splitter { position: relative; z-index: 1; width: var(--splitter-width); cursor: col-resize; touch-action: none; outline-offset: -2px; }
 .splitter::after { position: absolute; content: ''; inset: 0 auto 0 50%; width: 1px; background: var(--border); }

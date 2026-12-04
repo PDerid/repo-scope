@@ -87,10 +87,23 @@ const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const showDate = (value) => Number.isNaN(Date.parse(value)) ? '' : date.format(new Date(value));
 const listed = () => [...new Map([...state.repos.map((repo) => [repo.id, repo]), ...manual]).values()].filter((repo) => !hidden.has(repo.id)).sort((a, b) => a.id.localeCompare(b.id));
 
+let noticeTimer, noticeHideTimer;
 function notify(text, error = false) {
+  const notice = $('notice');
+  clearTimeout(noticeTimer);
+  clearTimeout(noticeHideTimer);
+  if (!text) {
+    notice.classList.remove('visible');
+    noticeHideTimer = setTimeout(() => {
+      if (!notice.classList.contains('visible')) notice.hidden = true;
+    }, 220);
+    return;
+  }
   $('notice-text').textContent = text;
-  $('notice').classList.toggle('error', error);
-  $('notice').hidden = !text;
+  notice.classList.toggle('error', error);
+  notice.hidden = false;
+  requestAnimationFrame(() => notice.classList.add('visible'));
+  if (!error) noticeTimer = setTimeout(() => notify(''), 3600);
 }
 
 function empty(title, detail, glyph = 'file', action) {
