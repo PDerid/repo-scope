@@ -232,6 +232,7 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 .menu-option svg { width: 16px; height: 16px; color: var(--muted); }
 .menu-option:hover:not(:disabled), .menu-option[aria-current=true] { background: var(--hover); }
 .menu-option[aria-current=true] svg { color: var(--accent); }
+.menu-option.danger, .menu-option.danger svg { color: var(--red); }
 .change-menu { position: fixed; z-index: 3; width: min(205px, calc(100vw - 8px)); padding: 5px; }
 .change-menu .danger, .change-menu .danger svg { color: var(--red); }
 .menu-footer { border-top: 1px solid var(--border); padding-top: 5px; margin-top: 5px; }

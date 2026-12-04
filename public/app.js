@@ -63,7 +63,7 @@ const drafts = new Map();
 const views = new Map();
 const tabs = ['changes', 'history', 'files'];
 const state = { repos: [], id: '', info: null, tab: 'changes', file: null, excluded: new Set(), commits: null, commit: null, detail: null, historyFile: null, busy: '', refreshing: false };
-const menus = ['repo', 'branch', 'sync'];
+const menus = ['repo', 'branch', 'branch-actions', 'sync'];
 let repoRequest = 0;
 let previewRequest = 0;
 let activeMenu = '';
@@ -115,12 +115,21 @@ function empty(title, detail, glyph = 'file', action) {
   return card;
 }
 
+const canOfferBranchDeletion = (info) => info?.head && info.branch !== '(detached)';
+
+function deleteBranchOption(info) {
+  const option = button('Delete local branch', 'menu-option danger', () => action('delete-branch'), 'close');
+  option.disabled = !!info.inProgress || !info.deleteTarget;
+  option.title = info.deleteTarget ? `Delete ${info.branch} and switch to ${info.deleteTarget}` : 'No available local main, master, or develop branch to switch to.';
+  return option;
+}
+
 function syncActions() {
   const info = state.info;
   if (!info?.remote) return [];
   const actions = [{ action: 'fetch', label: `Fetch ${info.remote}` }];
   if (info.head && info.branch !== '(detached)') {
-    if (info.ref) {
+    if (info.ref && !info.upstreamGone) {
       actions.push({ action: 'pull', label: 'Pull', disabled: !!info.inProgress });
       if (info.remote !== '.') actions.push({ action: 'push', label: 'Push' });
     } else if (info.remote !== '.') actions.push({ action: 'publish', label: 'Publish branch' });
@@ -131,7 +140,7 @@ function syncActions() {
 function defaultSync() {
   const info = state.info;
   const actions = syncActions();
-  const preferred = info?.behind ? 'pull' : info?.ahead ? 'push' : 'publish';
+  const preferred = !info?.ref || info.upstreamGone ? 'publish' : info.behind ? 'pull' : info.ahead ? 'push' : 'fetch';
   return actions.find((option) => option.action === preferred && !option.disabled) ?? actions[0];
 }
 
@@ -142,14 +151,14 @@ function toolbar() {
   $('repo-name').textContent = repoLabel;
   $('repo-picker').title = id || 'Choose a repository';
   $('branch-name').textContent = plain ? 'Not a Git repository' : info?.branch === '(detached)' ? `Detached · ${info.head?.slice(0, 7) ?? ''}` : info?.branch || '—';
-  $('branch-picker').disabled = !info || plain || !!busy;
+  $('branch-picker').disabled = $('branch-actions-picker').disabled = !info || plain || !!busy;
   $('add').disabled = !!busy;
   $('repo-picker').disabled = !!busy;
   $('refresh').disabled = !!busy || refreshing;
   const sync = defaultSync();
   $('sync').disabled = $('sync-picker').disabled = !sync || !!busy;
   $('sync-label').textContent = sync?.label ?? (plain ? 'Not available' : info ? 'No remote' : 'Fetch');
-  $('sync-sub').textContent = busy || (info?.ahead || info?.behind ? [info.ahead && `↑ ${info.ahead}`, info.behind && `↓ ${info.behind}`].filter(Boolean).join('  ') : info?.upstream || 'Remote');
+  $('sync-sub').textContent = busy || (info?.upstreamGone ? 'Upstream gone' : info?.ahead || info?.behind ? [info.ahead && `↑ ${info.ahead}`, info.behind && `↓ ${info.behind}`].filter(Boolean).join('  ') : info?.upstream || 'Remote');
   $('github').hidden = !info?.github;
   if (info?.github) $('github').href = info.github;
   else $('github').removeAttribute('href');
@@ -1002,7 +1011,7 @@ async function action(action, extra = {}) {
   if (!state.info || state.busy || !canLeaveFile()) return;
   closeMenu();
   const info = state.info;
-  state.busy = ({ fetch: 'Fetching…', pull: 'Pulling…', push: 'Pushing…', publish: 'Publishing…', branch: 'Creating branch…', switch: 'Switching branch…', commit: 'Committing…', discard: 'Discarding changes…' })[action];
+  state.busy = ({ fetch: 'Fetching…', pull: 'Pulling…', push: 'Pushing…', publish: 'Publishing…', 'delete-branch': 'Deleting branch…', branch: 'Creating branch…', switch: 'Switching branch…', commit: 'Committing…', discard: 'Discarding changes…' })[action];
   toolbar();
   renderList();
   if (fileEditor) putPreview(empty(state.busy, 'The file will reopen when the operation finishes.'));
@@ -1093,12 +1102,24 @@ function toggleMenu(kind) {
   const menu = $(`${kind}-menu`);
   const content = node('div', 'menu-list');
   const controls = [];
-  menu.replaceChildren(node('h2', '', { repo: 'Repositories', branch: 'Local branches', sync: 'Remote actions' }[kind]));
+  menu.replaceChildren(node('h2', '', { repo: 'Repositories', branch: 'Local branches', 'branch-actions': 'Branch actions', sync: 'Remote actions' }[kind]));
   if (kind === 'sync') {
     for (const item of syncActions()) {
       const option = button(item.label, 'menu-option', () => action(item.action), 'sync');
       option.disabled = !!item.disabled;
       content.append(option);
+    }
+    menu.append(content);
+    if (canOfferBranchDeletion(state.info) && (!state.info.ref || state.info.upstreamGone)) controls.push(deleteBranchOption(state.info));
+  } else if (kind === 'branch-actions') {
+    const info = state.info;
+    const create = button('New branch…', 'menu-option', branchDialog, 'plus');
+    create.disabled = !!info.inProgress;
+    content.append(create);
+    if (canOfferBranchDeletion(info)) {
+      const remove = deleteBranchOption(info);
+      content.append(remove);
+      if (!info.deleteTarget) content.append(node('p', 'menu-hint', remove.title));
     }
     menu.append(content);
   } else {
@@ -1128,11 +1149,7 @@ function toggleMenu(kind) {
     search.addEventListener('input', render);
     render();
     menu.append(search, content);
-    if (kind === 'branch') {
-      const create = button('New branch…', 'menu-option', branchDialog, 'plus');
-      create.disabled = !!state.info?.inProgress;
-      controls.push(create);
-    } else {
+    if (kind === 'repo') {
       controls.push(button('Add repository…', 'menu-option', () => addDialog(), 'plus'));
       if (state.id) controls.push(button('Hide current repository', 'menu-option', () => {
         if (!canLeaveFile()) return;

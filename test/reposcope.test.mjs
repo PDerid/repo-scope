@@ -293,6 +293,205 @@ test('publishes, pushes, fetches and fast-forward pulls without overwriting dive
   assert.deepEqual((await history()).slice(0, 2), [['Local divergence', true], ['Remote advance', false]]);
 });
 
+test('prunes deleted upstreams, republishes or deletes their local branch', async (t) => {
+  const { root, tmp, workspace } = await fixture(t);
+  await workspace.add({ mode: 'init', name: 'sample' });
+  const cwd = join(root, 'sample');
+  const remote = join(tmp, 'origin.git');
+  identity(cwd);
+  git(tmp, 'init', '--bare', '--initial-branch=main', remote);
+  git(cwd, 'remote', 'add', 'origin', remote);
+  await writeFile(join(cwd, 'one'), '1\n');
+  await action(workspace, 'commit', { paths: ['one'], summary: 'One', description: '' });
+  await action(workspace, 'publish');
+  await action(workspace, 'branch', { name: 'obsolete' });
+  git(cwd, 'commit', '--allow-empty', '-m', 'Local-only work');
+  await action(workspace, 'publish');
+
+  git(remote, 'update-ref', '-d', 'refs/heads/obsolete');
+  await action(workspace, 'fetch');
+  let info = await browse(workspace);
+  assert.equal(info.upstreamGone, true);
+  assert.equal(info.upstream, 'origin/obsolete');
+  await action(workspace, 'publish');
+  info = await browse(workspace);
+  assert.equal(info.upstreamGone, false);
+  assert.equal(git(remote, 'show-ref', '--verify', 'refs/heads/obsolete').split(' ')[0], git(cwd, 'rev-parse', 'HEAD'));
+
+  git(remote, 'update-ref', '-d', 'refs/heads/obsolete');
+  await action(workspace, 'fetch');
+  assert.equal((await browse(workspace)).upstreamGone, true);
+  await writeFile(join(cwd, 'uncommitted'), 'keep me');
+  await assert.rejects(() => action(workspace, 'delete-branch'), /Commit or save your working-tree changes/);
+  await rm(join(cwd, 'uncommitted'));
+  const { head } = await browse(workspace);
+  assert.match((await action(workspace, 'delete-branch')).message, /kept for recovery/);
+  assert.equal(git(cwd, 'rev-parse', `refs/reposcope/deleted-branches/${head}`), head);
+  info = await browse(workspace);
+  assert.equal(info.branch, 'main');
+  assert.equal(info.branches.includes('obsolete'), false);
+});
+
+test('prunes only missing tracking branches even with tag and custom refspecs', async (t) => {
+  const { root, tmp, workspace } = await fixture(t);
+  await workspace.add({ mode: 'init', name: 'sample' });
+  const cwd = join(root, 'sample');
+  const remote = join(tmp, 'origin.git');
+  identity(cwd);
+  git(tmp, 'init', '--bare', '--initial-branch=main', remote);
+  git(cwd, 'remote', 'add', 'origin', remote);
+  git(cwd, 'commit', '--allow-empty', '-m', 'Initial commit');
+  await action(workspace, 'publish');
+  git(cwd, 'tag', 'local-only');
+  git(remote, 'tag', 'remote-tag', 'main');
+  git(cwd, 'update-ref', 'refs/remotes/origin/kept', 'HEAD');
+  git(cwd, 'update-ref', 'refs/archive/kept', 'HEAD');
+  git(cwd, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  for (const spec of ['refs/tags/*:refs/tags/*', 'refs/heads/*:refs/archive/*', '^refs/heads/kept']) {
+    git(cwd, 'config', '--add', 'remote.origin.fetch', spec);
+  }
+  git(cwd, 'config', 'fetch.prune', 'true');
+  git(cwd, 'config', 'fetch.pruneTags', 'true');
+  await action(workspace, 'branch', { name: 'obsolete' });
+  await action(workspace, 'publish');
+  git(remote, 'update-ref', '-d', 'refs/heads/obsolete');
+
+  await action(workspace, 'fetch');
+  assert.equal((await browse(workspace)).upstreamGone, true);
+  assert.equal(git(cwd, 'tag', '--list'), 'local-only\nremote-tag');
+  assert.equal(git(cwd, 'rev-parse', 'refs/remotes/origin/kept'), git(cwd, 'rev-parse', 'HEAD'));
+  assert.equal(git(cwd, 'rev-parse', 'refs/archive/kept'), git(cwd, 'rev-parse', 'HEAD'));
+  assert.equal(git(cwd, 'symbolic-ref', 'refs/remotes/origin/HEAD'), 'refs/remotes/origin/main');
+});
+
+test('preserves local tags and restores a differently named upstream after a missing-ref error', async (t) => {
+  const { root, tmp, workspace } = await fixture(t);
+  await workspace.add({ mode: 'init', name: 'sample' });
+  const cwd = join(root, 'sample');
+  const remote = join(tmp, 'origin.git');
+  const feature = 'content/obsolete';
+  const upstream = 'published/obsolete';
+  const ref = `refs/heads/${upstream}`;
+  const refspec = `+${ref}:refs/remotes/origin/${upstream}`;
+  identity(cwd);
+  git(tmp, 'init', '--bare', '--initial-branch=main', remote);
+  git(cwd, 'remote', 'add', 'origin', remote);
+  git(cwd, 'commit', '--allow-empty', '-m', 'Initial commit');
+  await action(workspace, 'publish');
+  await action(workspace, 'branch', { name: feature });
+  git(cwd, 'commit', '--allow-empty', '-m', 'Feature work');
+  const head = (await browse(workspace)).head;
+  git(cwd, 'push', '--set-upstream', 'origin', `HEAD:${ref}`);
+  git(cwd, 'tag', 'local-only');
+  const tags = 'refs/tags/*:refs/tags/*';
+  git(cwd, 'config', '--add', 'remote.origin.fetch', tags);
+  git(cwd, 'config', 'fetch.prune', 'true');
+
+  for (const operation of ['pull', 'fetch']) {
+    if (operation === 'fetch') git(cwd, 'config', '--replace-all', 'remote.origin.fetch', refspec, '^\\+refs/heads/');
+    git(remote, 'update-ref', '-d', ref);
+    assert.equal((await browse(workspace)).upstreamGone, false);
+    assert.match((await action(workspace, operation)).message, /Upstream branch is gone/);
+    const info = await browse(workspace);
+    assert.equal(info.upstreamGone, true);
+    assert.equal(info.branch, feature);
+    assert.equal(info.head, head);
+    assert.equal(git(cwd, 'tag', '--list'), 'local-only');
+    await action(workspace, 'publish');
+    const restored = await browse(workspace);
+    assert.equal(restored.upstreamGone, false);
+    assert.equal(restored.upstream, `origin/${upstream}`);
+    assert.equal(git(remote, 'rev-parse', ref), head);
+    assert.equal(git(remote, 'for-each-ref', '--format=%(refname)', `refs/heads/${feature}`), '');
+  }
+
+  assert.deepEqual(git(cwd, 'config', '--get-all', 'remote.origin.fetch').split('\n'), [refspec, tags]);
+  await action(workspace, 'delete-branch');
+  assert.deepEqual((await browse(workspace)).branches, ['main']);
+});
+
+test('deletes a merged local branch without fetching its deleted upstream', async (t) => {
+  const { root, tmp, workspace } = await fixture(t);
+  await workspace.add({ mode: 'init', name: 'sample' });
+  const cwd = join(root, 'sample');
+  const remote = join(tmp, 'origin.git');
+  identity(cwd);
+  git(tmp, 'init', '--bare', '--initial-branch=main', remote);
+  git(cwd, 'remote', 'add', 'origin', remote);
+  git(cwd, 'commit', '--allow-empty', '-m', 'Initial commit');
+  await action(workspace, 'publish');
+  await action(workspace, 'branch', { name: 'obsolete' });
+  await action(workspace, 'publish');
+  git(remote, 'update-ref', '-d', 'refs/heads/obsolete');
+  assert.equal((await browse(workspace)).upstreamGone, false);
+
+  await action(workspace, 'delete-branch');
+  const after = await browse(workspace);
+  assert.equal(after.branch, 'main');
+  assert.deepEqual(after.branches, ['main']);
+  assert.equal(git(remote, 'for-each-ref', '--format=%(refname)', 'refs/heads/'), 'refs/heads/main');
+});
+
+test('deletes a local branch even when no upstream or remote is configured', async (t) => {
+  const { root, workspace } = await fixture(t);
+  await workspace.add({ mode: 'init', name: 'sample' });
+  const cwd = join(root, 'sample');
+  identity(cwd);
+  git(cwd, 'commit', '--allow-empty', '-m', 'Initial commit');
+  await action(workspace, 'branch', { name: 'local-only' });
+  const info = await browse(workspace);
+  assert.equal(info.remote, '');
+  assert.equal(info.ref, '');
+  await action(workspace, 'delete-branch');
+  const after = await browse(workspace);
+  assert.equal(after.branch, 'main');
+  assert.deepEqual(after.branches, ['main']);
+});
+
+test('switches to main, master, then develop on deletion and leaves other branches alone', async (t) => {
+  const { root, workspace } = await fixture(t);
+  await workspace.add({ mode: 'init', name: 'sample' });
+  const cwd = join(root, 'sample');
+  identity(cwd);
+  git(cwd, 'commit', '--allow-empty', '-m', 'Initial commit');
+  for (const name of ['keep', 'develop', 'master']) git(cwd, 'branch', name);
+  await action(workspace, 'branch', { name: 'feature' });
+
+  for (const next of ['main', 'master', 'develop']) {
+    const before = await browse(workspace);
+    assert.equal(before.deleteTarget, next);
+    await action(workspace, 'delete-branch');
+    const after = await browse(workspace);
+    assert.equal(after.branch, next);
+    assert.ok(!after.branches.includes(before.branch));
+  }
+  assert.equal((await browse(workspace)).deleteTarget, '');
+  await assert.rejects(() => action(workspace, 'delete-branch'), /No available local main, master, or develop/);
+  assert.deepEqual((await browse(workspace)).branches, ['develop', 'keep']);
+});
+
+test('skips deletion targets that are in use in another worktree', async (t) => {
+  const { root, tmp, workspace } = await fixture(t);
+  await workspace.add({ mode: 'init', name: 'sample' });
+  const cwd = join(root, 'sample');
+  const linked = join(tmp, 'linked');
+  identity(cwd);
+  git(cwd, 'commit', '--allow-empty', '-m', 'Initial commit');
+  git(cwd, 'branch', 'master');
+  await action(workspace, 'branch', { name: 'feature' });
+  git(cwd, 'worktree', 'add', linked, 'main');
+
+  assert.equal((await browse(workspace)).deleteTarget, 'master');
+  await action(workspace, 'delete-branch');
+  const after = await browse(workspace);
+  assert.equal(after.branch, 'master');
+  assert.deepEqual(after.branches, ['main', 'master']);
+  assert.equal(after.deleteTarget, '');
+  await assert.rejects(() => action(workspace, 'delete-branch'), /No available local main, master, or develop/);
+  assert.equal(git(linked, 'branch', '--show-current'), 'main');
+  assert.equal((await browse(workspace)).branch, 'master');
+});
+
 async function startServer(t, root, { cwd, args = [], home } = {}) {
   const env = { ...process.env, PORT: '0' };
   if (home) env[process.platform === 'win32' ? 'USERPROFILE' : 'HOME'] = home;

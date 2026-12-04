@@ -18,7 +18,7 @@ Object.assign(gitEnv, { LC_ALL: 'C.UTF-8', GIT_LITERAL_PATHSPECS: '1', GIT_TERMI
 
 const gitArgs = ['--no-pager', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'color.ui=false'];
 
-function git(cwd, args, { ok = [0], timeout = 20_000, encoding = 'utf8' } = {}) {
+function git(cwd, args, { ok = [0], timeout = 20_000, encoding = 'utf8', input } = {}) {
   return new Promise((resolve, reject) => {
     const child = execFile('git', [...gitArgs, ...args], {
       cwd, env: gitEnv, timeout, encoding, maxBuffer: 8 * 1024 * 1024,
@@ -30,7 +30,7 @@ function git(cwd, args, { ok = [0], timeout = 20_000, encoding = 'utf8' } = {}) 
       reject(new InputError((stderr.toString().trim() || (typeof stdout === 'string' && stdout.trim()) || 'The Git command failed.').slice(0, 4000), 409));
     });
     child.stdin.on('error', () => {});
-    child.stdin.end();
+    child.stdin.end(input);
   });
 }
 
@@ -136,10 +136,12 @@ async function operation(cwd) {
   return '';
 }
 
-const branches = async (cwd) => (await git(cwd, ['for-each-ref', '--format=%(refname:lstrip=2)%00%(upstream:remotename)%00%(upstream:remoteref)', 'refs/heads/'])).split('\n').filter(Boolean).map((line) => {
-  const [name, remote, ref] = line.split('\0');
-  return { name, remote, ref };
+const branches = async (cwd) => (await git(cwd, ['for-each-ref', '--format=%(refname:lstrip=2)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)%00%(if)%(worktreepath)%(then)1%(end)', 'refs/heads/'])).split('\n').filter(Boolean).map((line) => {
+  const [name, remote, ref, upstream, inWorktree] = line.split('\0');
+  return { name, remote, ref, upstream, inWorktree: inWorktree === '1' };
 });
+
+const branchDeleteTarget = (current, localBranches) => ['main', 'master', 'develop'].find((name) => name !== current && localBranches.some((branch) => branch.name === name && !branch.inWorktree)) ?? '';
 
 async function remoteInfo(cwd, info, localBranches) {
   const remotes = (await git(cwd, ['remote'])).split('\n').filter(Boolean);
@@ -147,7 +149,50 @@ async function remoteInfo(cwd, info, localBranches) {
   const defaultRemote = remotes.includes('origin') ? 'origin' : remotes[0];
   const remote = tracking?.remote === '.' || remotes.includes(tracking?.remote) ? tracking.remote : defaultRemote;
   const url = remote && remote !== '.' ? await git(cwd, ['remote', 'get-url', '--', remote]) : '';
-  return { remote: remote ?? '', ref: tracking?.remote === remote ? tracking?.ref ?? '' : '', github: githubRepo(url)?.web ?? '' };
+  const upstreamExists = tracking?.upstream ? Boolean((await git(cwd, ['rev-parse', '--verify', '--quiet', tracking.upstream], { ok: [1] })).trim()) : false;
+  const ref = tracking?.remote === remote ? tracking?.ref ?? '' : '';
+  return { remote: remote ?? '', ref, upstreamGone: Boolean(ref && remote !== '.' && !upstreamExists), github: githubRepo(url)?.web ?? '' };
+}
+
+// Refspecs are either exact or contain a single wildcard.
+function matchRefspec(pattern, ref) {
+  if (!pattern.includes('*')) return pattern === ref ? '' : null;
+  const [prefix, suffix] = pattern.split('*');
+  if (!ref.startsWith(prefix) || !ref.endsWith(suffix) || ref.length < prefix.length + suffix.length) return null;
+  return ref.slice(prefix.length, ref.length - suffix.length);
+}
+
+async function pruneTrackingBranches(cwd, remote, options) {
+  const config = await git(cwd, ['config', '--null', '--get-all', `remote.${remote}.fetch`], { ok: [0, 1] });
+  const refspecs = config.split('\0').filter(Boolean);
+  const headsPrefix = 'refs/heads/';
+  const excluded = refspecs.filter((spec) => spec.startsWith('^')).map((spec) => spec.slice(1));
+  const mappings = refspecs.filter((spec) => !spec.startsWith('^')).map((spec) => spec.replace(/^\+/, '').split(':')).filter(([, dst]) => dst);
+  if (!mappings.some(([src]) => src.startsWith(headsPrefix))) return;
+  const isIncludedBranch = (src) => src.startsWith(headsPrefix) && !excluded.some((pattern) =>
+    matchRefspec(pattern, src) !== null || matchRefspec(pattern, src.slice(headsPrefix.length)) !== null);
+
+  const tracking = await git(cwd, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)', 'refs/remotes/']);
+  const candidates = [];
+  for (const line of tracking.split('\n').filter(Boolean)) {
+    const [ref, oid, symref] = line.split('\0');
+    if (symref) continue;
+    const sources = mappings.flatMap(([src, dst]) => {
+      const capture = matchRefspec(dst, ref);
+      return capture === null ? [] : [src.replace('*', () => capture)];
+    });
+    // Leave custom namespaces, ambiguous non-branch mappings and excluded refs alone.
+    if (sources.length && sources.every(isIncludedBranch)) candidates.push({ ref, oid, sources });
+  }
+  if (!candidates.length) return;
+
+  const advertised = await git(cwd, ['ls-remote', '--heads', '--', remote], options);
+  const heads = new Set(advertised.split('\n').filter(Boolean).map((line) => line.split('\t')[1]));
+  const deletes = candidates.filter(({ sources }) => sources.every((src) => !heads.has(src)));
+  if (deletes.length) {
+    const input = deletes.map(({ ref, oid }) => `delete ${ref} ${oid}\n`).join('');
+    await git(cwd, ['update-ref', '--no-deref', '--stdin'], { input });
+  }
 }
 
 const historyFormat = '%H%x00%an%x00%aI%x00%s';
@@ -494,7 +539,7 @@ export async function makeWorkspace(directory, { localFolders = false } = {}) {
       const { cwd, id, name, repository, canInitialize } = await getProject(input);
       if (!repository) return { id, name, repository, canInitialize, files: [] };
       const [info, localBranches, inProgress] = await Promise.all([status(cwd), branches(cwd), operation(cwd)]);
-      return { id, name, repository, ...info, ...await remoteInfo(cwd, info, localBranches), inProgress, branches: localBranches.map(({ name }) => name) };
+      return { id, name, repository, ...info, ...await remoteInfo(cwd, info, localBranches), inProgress, branches: localBranches.map(({ name }) => name), deleteTarget: branchDeleteTarget(info.branch, localBranches) };
     }
     const { cwd, id, name } = await getRepo(input);
     switch (view) {
@@ -604,7 +649,7 @@ export async function makeWorkspace(directory, { localFolders = false } = {}) {
     busy.add(cwd);
     try {
       const info = await status(cwd);
-      if (info.branch !== branch || (['commit', 'discard'].includes(action) && info.head !== head)) throw new InputError('The current branch or commit changed. Refresh and try again.', 409);
+      if (info.branch !== branch || (['commit', 'discard', 'delete-branch'].includes(action) && info.head !== head)) throw new InputError('The current branch or commit changed. Refresh and try again.', 409);
       const inProgress = await operation(cwd);
       if (inProgress && !['fetch', 'push', 'publish'].includes(action)) throw new InputError(`Finish the ${inProgress} using Git on the server first.`, 409);
       switch (action) {
@@ -635,27 +680,53 @@ export async function makeWorkspace(directory, { localFolders = false } = {}) {
           }
           return { message: `Switched to ${name}.` };
         }
+        case 'delete-branch': {
+          if (!info.head || info.branch === '(detached)') throw new InputError('Check out the local branch before deleting it.', 409);
+          if (info.files.length) throw new InputError('Commit or save your working-tree changes before deleting this branch.', 409);
+          const target = branchDeleteTarget(info.branch, await branches(cwd));
+          if (!target) throw new InputError('No available local main, master, or develop branch to switch to.', 409);
+          const base = await git(cwd, ['merge-base', info.head, `refs/heads/${target}`], { ok: [0, 1] });
+          const saveTip = stripLF(base) !== info.head;
+          await git(cwd, ['switch', '--no-guess', '--', target]);
+          try {
+            if (saveTip) await git(cwd, ['update-ref', `refs/reposcope/deleted-branches/${info.head}`, info.head]);
+            await git(cwd, ['branch', '-D', '--', info.branch]);
+          }
+          catch (error) {
+            await git(cwd, ['switch', '--no-guess', '--', info.branch]).catch(() => {});
+            throw error;
+          }
+          return { message: `Deleted ${info.branch} and switched to ${target}.${saveTip ? ' Commits not on the destination branch were kept for recovery.' : ''}` };
+        }
         case 'fetch':
         case 'pull':
         case 'push':
         case 'publish': {
-          const { remote, ref } = await remoteInfo(cwd, info, await branches(cwd));
+          const { remote, ref, upstreamGone } = await remoteInfo(cwd, info, await branches(cwd));
           if (!remote) throw new InputError('Add a Git remote on the server first.', 409);
-          if (action === 'fetch') {
-            await git(cwd, ['fetch', '--', remote], { timeout: 120_000 });
-            return { message: `Fetched ${remote}.` };
-          }
-          if (!info.head || info.branch === '(detached)') throw new InputError('Check out a branch with a commit first.', 409);
-          if (action === 'pull') {
-            if (!ref) throw new InputError('This branch does not have an upstream.', 409);
-            await git(cwd, ['pull', '--ff-only', '--no-rebase', '--no-autostash', '--', remote, ref], { timeout: 120_000 });
-            return { message: `Pulled ${info.upstream || ref}.` };
+          if (action !== 'fetch' && (!info.head || info.branch === '(detached)')) throw new InputError('Check out a branch with a commit first.', 409);
+          if (action === 'fetch' || action === 'pull') {
+            if (action === 'pull' && (!ref || upstreamGone)) throw new InputError('This branch does not have an available upstream.', 409);
+            const options = { timeout: 120_000 };
+            // Git's built-in prune applies to all configured fetch refspecs, including tags.
+            if (action === 'fetch' && remote !== '.') await pruneTrackingBranches(cwd, remote, options);
+            try {
+              if (action === 'fetch') await git(cwd, ['fetch', '--no-prune', '--no-prune-tags', '--', remote], options);
+              else await git(cwd, ['pull', '--ff-only', '--no-rebase', '--no-autostash', '--no-prune', '--', remote, ref], options);
+            } catch (error) {
+              if (!ref || remote === '.' || !error.message.split('\n').includes(`fatal: couldn't find remote ref ${ref}`)) throw error;
+              if (action === 'pull') await pruneTrackingBranches(cwd, remote, options);
+              if (!(await remoteInfo(cwd, info, await branches(cwd))).upstreamGone) throw error;
+              return { message: 'Upstream branch is gone. Publish it again or delete the local branch.' };
+            }
+            return { message: action === 'fetch' ? `Fetched ${remote}.` : `Pulled ${info.upstream || ref}.` };
           }
           if (remote === '.') throw new InputError('This branch tracks a local branch, not a remote.', 409);
-          if (action === 'publish' && ref) throw new InputError('This branch already has an upstream. Use Push instead.', 409);
-          if (action === 'push' && !ref) throw new InputError('Publish this branch before pushing.', 409);
+          if (action === 'publish' && ref && !upstreamGone) throw new InputError('This branch already has an upstream. Use Push instead.', 409);
+          if (action === 'push' && (!ref || upstreamGone)) throw new InputError('Publish this branch before pushing.', 409);
           const source = `refs/heads/${info.branch}`;
-          await git(cwd, ['-c', `remote.${remote}.mirror=false`, 'push', '--no-follow-tags', ...(action === 'publish' ? ['--set-upstream'] : []), '--', remote, `${source}:${ref || source}`], { timeout: 120_000 });
+          const destination = ref || source;
+          await git(cwd, ['-c', `remote.${remote}.mirror=false`, 'push', '--no-follow-tags', ...(action === 'publish' ? ['--set-upstream'] : []), '--', remote, `${source}:${destination}`], { timeout: 120_000 });
           return { message: action === 'publish' ? `Published ${info.branch} to ${remote}.` : `Pushed to ${remote}.` };
         }
         default: throw new InputError('Unknown Git operation.');

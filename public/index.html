@@ -33,10 +33,14 @@
         <section class="popover" id="repo-menu" aria-label="Repositories" hidden></section>
       </div>
       <div class="menu-wrap">
-        <button class="tool" id="branch-picker" type="button" aria-expanded="false" aria-controls="branch-menu" disabled>
-          <svg aria-hidden="true"><use href="/icons.svg#branch"/></svg><span><small>Current branch</small><strong id="branch-name">—</strong></span><svg class="chevron" aria-hidden="true"><use href="/icons.svg#chevron"/></svg>
-        </button>
+        <div class="split-tool">
+          <button class="tool" id="branch-picker" type="button" title="Switch local branch" aria-expanded="false" aria-controls="branch-menu" disabled>
+            <svg aria-hidden="true"><use href="/icons.svg#branch"/></svg><span><small>Current branch</small><strong id="branch-name">—</strong></span>
+          </button>
+          <button class="icon-button" id="branch-actions-picker" type="button" title="Branch actions" aria-label="Branch actions" aria-expanded="false" aria-controls="branch-actions-menu" disabled><svg aria-hidden="true"><use href="/icons.svg#chevron"/></svg></button>
+        </div>
         <section class="popover" id="branch-menu" aria-label="Branches" hidden></section>
+        <section class="popover" id="branch-actions-menu" aria-label="Branch actions" hidden></section>
       </div>
       <div class="menu-wrap sync-wrap">
         <div class="split-tool">
