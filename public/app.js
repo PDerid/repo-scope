@@ -1007,6 +1007,18 @@ async function refresh(initial = false) {
   }
 }
 
+let lastFocusRefresh = 0;
+function refreshOnFocus() {
+  if (document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  if (now - lastFocusRefresh < 2000) return;
+  lastFocusRefresh = now;
+  refresh();
+}
+
+document.addEventListener('visibilitychange', refreshOnFocus);
+window.addEventListener('focus', refreshOnFocus);
+
 async function action(action, extra = {}) {
   if (!state.info || state.busy || !canLeaveFile()) return;
   closeMenu();
